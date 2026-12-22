@@ -1,0 +1,23 @@
+'use strict';
+window.RudkyRigs=Object.freeze({
+ paper:{name:'Паперовий',note:'Легкий і верткий',max:34,turn:1.43,lift:21},
+ sail:{name:'Ластівка',note:'Довгі крила, плавний політ',max:48,turn:.86,lift:18},
+ post:{name:'Поштовий біплан',note:'Два крила, найшвидший',max:62,turn:1.02,lift:30},
+ walk:{name:'Пішки',note:'Дослідження вулиць',max:4.4,turn:1.65,lift:0}
+});
+window.rudkyRig=function(T,rig,tint,original,scene){if(!RudkyRigs[rig]||rig==='paper')return original(tint);const group=new T.Group(),geoPool=new Map(),materials=new Map();
+ const mat=c=>{if(!materials.has(c))materials.set(c,new T.MeshBasicMaterial({color:c,side:T.DoubleSide}));return materials.get(c);};
+ function mesh(geo,c,x,y,z,px=1,py=1,pz=1){const m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(px,py,pz);group.add(m);return m;}
+ function shape(k){if(!geoPool.has(k)){const g=k==='box'?new T.BoxGeometry(1,1,1):new T.IcosahedronGeometry(1,k==='sphere'?1:0);geoPool.set(k,g);}return geoPool.get(k);}
+ const b=(c,x,y,z,w,h,d)=>mesh(shape('box'),c,x,y,z,w,h,d),o=(c,x,y,z,w,h,d)=>mesh(shape('sphere'),c,x,y,z,w,h,d);const cream='#f4e4bb',coal='#344e4b',cl=tint||'#b7684a';
+ function wingSpan(span,chord,y,z,c,dihedral=.06){for(const s of [-1,1]){let a=b(c,s*span*.25,y,z,span*.50,.13,chord);a.rotation.z=s*dihedral;let tip=b(cl,s*span*.475,y+span*.20*dihedral,z,span*.047,.15,chord*.83);tip.rotation.z=s*dihedral;}}
+ if(rig==='sail'){o(cream,0,0,0,.34,.34,3.15);o('#6f9a9b',0,.29,-.95,.27,.28,.74);wingSpan(11.4,1.12,.08,-.38,cream,.075);wingSpan(2.9,.64,.25,2.42,cream,.02);let rud=b(cl,0,.52,2.53,.13,.88,.72);rud.rotation.x=-.20;}
+ else if(rig==='post'){o(cl,0,0,.04,.61,.6,2.74);o(coal,0,.30,-.3,.43,.33,.59);wingSpan(7.75,1.36,-.29,-.25,cream,.025);wingSpan(8.1,1.42,1.13,-.34,cream,.025);wingSpan(2.75,.71,.03,2.12,cream);b(cl,0,.45,2.2,.15,.96,.86);for(const s of [-1,1]){for(const z of [-.75,.23])b(coal,s*2.56,.44,z,.08,1.38,.08);o(coal,s*.72,-.83,-.63,.22,.32,.29);let st=b(coal,s*.55,-.5,-.60,.09,.73,.11);st.rotation.z=s*.33;}
+ const prop=b('#695745',0,0,-2.74,.15,2.06,.07);o('#e3be7c',0,0,-2.82,.17,.17,.20);group.userData.prop=prop;
+ }else{const jacket=cl;o(jacket,0,1.08,0,.30,.39,.20);o('#d2a483',0,1.60,0,.19,.23,.17);o(coal,0,1.79,0,.21,.10,.19);b(coal,0,1.75,-.13,.30,.04,.20);for(const s of [-1,1]){let l=b('#455e58',s*.12,.45,0,.18,.68,.19);let shoe=b(coal,s*.12,.13,-.065,.20,.18,.32);let arm=b(jacket,s*.31,1.12,0,.12,.50,.12);group.userData[s<0?'leftLeg':'rightLeg']=l;group.userData[s<0?'leftFoot':'rightFoot']=shoe;group.userData[s<0?'leftArm':'rightArm']=arm;}b('#b18352',.28,.88,.06,.19,.31,.28);let strap=b('#876b48',.025,1.18,-.17,.043,.70,.04);strap.rotation.z=-.52;}
+ // Bake rigid parts into one vertex-coloured draw; only limbs or propeller stay animated.
+ const moving=new Set(Object.values(group.userData)),ps=[],cs=[],nr=new T.Vector3(),nmat=new T.Matrix3(),vv=new T.Vector3(),seenG=new Set(),seenM=new Set();for(const mesh of [...group.children]){if(moving.has(mesh))continue;mesh.updateMatrix();nmat.getNormalMatrix(mesh.matrix);let geo=mesh.geometry,at=geo.attributes.position,no=geo.attributes.normal,ind=geo.index;const c=mesh.material.color;for(let j=0;j<(ind?ind.count:at.count);j++){let k=ind?ind.getX(j):j;vv.fromBufferAttribute(at,k).applyMatrix4(mesh.matrix);nr.fromBufferAttribute(no,k).applyMatrix3(nmat).normalize();const shade=.79+.21*Math.max(-.3,nr.y*.8-nr.x*.4+nr.z*.1);ps.push(vv.x,vv.y,vv.z);cs.push(c.r*shade,c.g*shade,c.b*shade);}group.remove(mesh);seenG.add(geo);seenM.add(mesh.material);}
+ const retained=new Set([...moving].map(m=>m.geometry)),retainedM=new Set([...moving].map(m=>m.material));for(const g of seenG)if(!retained.has(g))g.dispose();for(const m of seenM)if(!retainedM.has(m))m.dispose();
+ const baked=new T.BufferGeometry();baked.setAttribute('position',new T.Float32BufferAttribute(ps,3));baked.setAttribute('color',new T.Float32BufferAttribute(cs,3));group.add(new T.Mesh(baked,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));group.name='rig:'+rig;scene.add(group);return group;};
+window.rudkyAnimateRig=function(g,kind,t,moving){if(!g)return;const u=g.userData;if(u.prop)u.prop.rotation.z=t*(moving?27:11);if(kind==='walk'&&u.leftLeg){const a=Math.sin(t*8)*(moving?.32:0);u.leftLeg.rotation.x=a;u.rightLeg.rotation.x=-a;u.leftFoot.position.z=-.065+Math.sin(a)*.48;u.rightFoot.position.z=-.065-Math.sin(a)*.48;u.leftArm.rotation.x=-a;u.rightArm.rotation.x=a;}};
+window.rudkyDisposeRig=function(g,scene){if(!g)return;scene.remove(g);const geos=new Set(),mats=new Set();g.traverse(x=>{if(x.geometry)geos.add(x.geometry);if(x.material)mats.add(x.material);});for(const geo of geos)geo.dispose();for(const m of mats)m.dispose();};

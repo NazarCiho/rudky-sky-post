@@ -1,15 +1,15 @@
 {
   "name": "rudky-sky-post",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Листівки з неба · multiplayer over Rudky",
+  "description": "Рудки · міський симулятор, прогулянки й польоти з друзями",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/network.test.mjs"
+    "test": "node --test tests/network.test.mjs tests/terrain.test.mjs"
   },
   "dependencies": {
     "ws": "8.23.4"

@@ -5,6 +5,14 @@ A Ukrainian paper-plane game above Rudky, Lviv Oblast, expanded from the origina
 **Грати:** https://nazarciho.github.io/rudky-sky-post/  
 **Резервний вхід на той самий сервер:** https://rudky-sky-post.onrender.com/
 
+## Міський симулятор · видання 03
+
+- **Прогулянка** на старті перенесе на площу Відродження. WASD — рух, Shift — біг, миша або Q/E — огляд. Стіни не можна пройти наскрізь, а над річкою користуйся мостами. **G** — змінити пішки/політ на поточному місці.
+- **Ангар (V)**: паперовий літак, планер «Ластівка» й поштовий біплан з різною швидкістю й керованістю. **−/+** або повзунок — тяга від 25% до 100%. **C** — камера. На телефоні — два незалежні аналогові джойстики; лівий для руху, правий для курсу/висоти в небі або для огляду на землі.
+- **T** циклічно перемикає день, захід і ніч. Годину та якість рендеру кожен учасник обирає для себе. «Економна» графіка зменшує внутрішню роздільність та дистанцію деталізації. Ліхтарі й вікна намальовані пакетами без сотень динамічних джерел світла.
+- **Путівник**: пошук серед 80 перевірених за картографічними/операторськими джерелами точок, місця з історичною довідкою, позначка на мапі, напрямок і відстань. Підійди до цілі, щоб додати її в особистий журнал пристрою. Кнопка «Оглянути» наближає до місця **лише в соло**; в онлайн-кімнаті працюють маршрут і звичайне пересування.
+- **Рельєф**: власна модель з відкритого Copernicus GLO-30, вулиці й фундамент прив’язані до висот. 63 назви публічних вулиць, 19 картографованих переходів. У забудові збережені 1 378 вихідних контурів. Не фотограмметрія: фасади, вітрини, висота будинків, моделі людей/літаків та розстановка світла стилізовані. [Джерела, застереження та ліцензії](SOURCES.md).
+
 ## Грати разом
 
 1. Відкрий сайт і натисни **Летіти з друзями**. Вибери позивний і натисни **Створити кімнату**.
@@ -46,3 +54,10 @@ Open http://localhost:3000/ in two separate profiles and create/join one room. F
 ## Attribution
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived dataset is included as `docs/geodata.json` and downloadable from the help panel. Building façades and heights are stylized. Engine: Three.js, MIT; original copyright/license is retained in `docs/three.min.js`. The `ws` package is MIT; npm includes its license. Third-party terms are unchanged.
+
+
+## City release QA / rebuild
+- `npm test` checks network compatibility, rooms, shared stamps, real elevation changes along mapped roads and POI provenance.
+- `node tests/city-browser.cjs [public-url]` exercises the live walk/air selector, plane speeds, day/night, journal and two genuine simultaneous mobile touch inputs in separate browser profiles. `node tests/street-walk.cjs [public-url]` exercises a slope, collision against the mapped shop outline and relative auto/eco costs. These use optional Playwright; see installation notes above.
+- `docs/terrain.js`, `ground.webp` and `places.js` are bundled with the static page. To reproduce those assets: install GDAL Python bindings, SciPy, NumPy and Pillow; download the GLO-30 GeoTIFF linked in SOURCES; run `python3 tools/build-world.py N49_E023.tif data/public-pois.json`. Source road names and marked crossings in `docs/streets.js` are OSM-derived.
+- Network wire format remains protocol 1. Older clients ignore the optional eighth pose field; current clients send **above-ground altitude** and a validated civilian rig. The server uses building polygons for walking checks and still owns the room stamp set.

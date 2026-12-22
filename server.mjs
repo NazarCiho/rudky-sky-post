@@ -1,17 +1,23 @@
 import http from 'node:http';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 
 const DOCS=fileURLToPath(new URL('./docs/',import.meta.url));
+// The old seven pose fields remain in order. The optional eighth value is a civilian rig.
+const modes=new Set(['paper','sail','post','walk']);
+const geo=JSON.parse(readFileSync(path.join(DOCS,'geodata.json'),'utf8')),footprints=new Map();
+for(const b of geo.b){const rings=b[3],r=rings[0],xs=r.filter((_,i)=>i%2===0),zs=r.filter((_,i)=>i%2===1);for(let x=Math.floor(Math.min(...xs)/55);x<=Math.floor(Math.max(...xs)/55);x++)for(let z=Math.floor(Math.min(...zs)/55);z<=Math.floor(Math.max(...zs)/55);z++){const k=x+','+z;if(!footprints.has(k))footprints.set(k,[]);footprints.get(k).push(rings);}}
+function inside(x,z,r){let hit=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){const a=r[j],b=r[j+1],c=r[i],d=r[i+1];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit;}return hit;}
+function inBuilding(x,z){for(const rings of(footprints.get(Math.floor(x/55)+','+Math.floor(z/55))||[]))if(inside(x,z,rings[0])&&!rings.slice(1).some(r=>inside(x,z,r)))return true;return false;}
 const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const COLORS=['#e39667','#76c5c0','#a49ad7','#f0c864','#a9be72','#ea99ab','#7dabe6','#d1ad86'];
 const STAMPS=[[9,-8],[-139,125],[333,-239],[65,867]];
 const MAX_PLAYERS=8,MAX_ROOMS=120,MAX_SOCKETS=512,GRACE=90000,EMPTY=600000;
-const pos=n=>({x:-222+Math.floor((n+1)/2)*(n%2?9:-9),y:81,z:232-(n?7:0),yaw:.77,bank:0,pitch:0});
-const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json; charset=utf-8','.txt':'text/plain; charset=utf-8'};
+const pos=n=>({rig:'paper',x:-222+Math.floor((n+1)/2)*(n%2?9:-9),y:81,z:232-(n?7:0),yaw:.77,bank:0,pitch:0});
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.svg':'image/svg+xml','.json':'application/json; charset=utf-8','.txt':'text/plain; charset=utf-8'};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), q=n=>Math.round(n*100)/100;
 function publicPilot(p){return {id:p.id,n:p.n,c:p.c,s:p.s};}
 function send(ws,packet){if(ws?.readyState===WebSocket.OPEN){if(ws.bufferedAmount>65536)return ws.close(1013,'slow');ws.send(JSON.stringify(packet));}}
@@ -21,7 +27,7 @@ export function createFlightServer({origins=(process.env.ALLOWED_ORIGINS||'https
  const server=http.createServer((req,res)=>{
   let url;try{url=new URL(req.url||'/','http://local');}catch{res.writeHead(400);return res.end();}
   if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405,{Allow:'GET, HEAD'});return res.end();}
-  if(url.pathname==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':'*'});return res.end(req.method==='HEAD'?undefined:'{"ok":true,"app":"rudky-sky-post","protocol":1}');}
+  if(url.pathname==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':'*'});return res.end(req.method==='HEAD'?undefined:'{"ok":true,"app":"rudky-sky-post","protocol":1,"city":"3"}');}
   const wanted=url.pathname==='/'?'/index.html':url.pathname;
   if(!/^\/[a-zA-Z0-9_/.-]+$/.test(wanted)||wanted.split('/').some(s=>s.startsWith('.')||s==='..')){res.writeHead(404);return res.end();}
   const file=path.join(DOCS,wanted);let st;try{st=statSync(file);}catch{}
@@ -66,27 +72,32 @@ export function createFlightServer({origins=(process.env.ALLOWED_ORIGINS||'https
      room.people.set(person.id,person);
     }
     person.ws=ws;person.last=now;person.budget=10;person.vert=12;person.off=0;room.emptySince=0;clearTimeout(helloTimer);
-    send(ws,{t:'welcome',v:1,room:room.code,id:person.id,key:person.key,players:roster(room),stamps:room.stamps});cast(room,{t:'crew',players:roster(room)},ws);return;
+    send(ws,{t:'welcome',v:1,features:['rig','agl'],room:room.code,id:person.id,key:person.key,players:roster(room),stamps:room.stamps});cast(room,{t:'crew',players:roster(room)},ws);return;
    }
    if(person.ws!==ws)return;
    if(m.t==='leave'){voluntary=true;ws.close(1000,'left');return;}
    if(m.t==='reset'){if(now-(person.reset||0)<1200)return;person.reset=now;person.s=pos(person.slot);person.last=now;person.budget=8;person.vert=12;send(ws,{t:'correct',s:person.s});return;}
    if(m.t!=='move')return;
    const a=m.s;if(!a||!['x','y','z','yaw','bank','pitch'].every(k=>typeof a[k]==='number'&&Number.isFinite(a[k])))return;
-   const dt=clamp((now-person.last)/1000,0,1.5);person.last=now;person.budget=Math.min(105,person.budget+64*dt);person.vert=Math.min(110,person.vert+90*dt);
-   if(Math.abs(a.x)>1313.2||Math.abs(a.z)>1136.2||a.y<5.9||a.y>370.1){send(ws,{t:'correct',s:person.s});return;}
-   const d=Math.hypot(a.x-person.s.x,a.z-person.s.z),v=Math.abs(a.y-person.s.y);
-   if(d>person.budget+.18||v>person.vert+.18){if(++miss<=2||miss%8===0)send(ws,{t:'correct',s:person.s});return;}
-   miss=0;person.budget=Math.max(0,person.budget-d);person.vert=Math.max(0,person.vert-v);
-   person.s={x:q(a.x),y:q(a.y),z:q(a.z),yaw:q(((a.yaw%(2*Math.PI))+2*Math.PI)%(2*Math.PI)),bank:q(clamp(a.bank,-.75,.75)),pitch:q(clamp(a.pitch,-.32,.32))};
-   if(a.y>=20&&a.y<=110){STAMPS.forEach(([x,z],i)=>{if(Math.hypot(x-a.x,z-a.z)<30&&!room.stamps.includes(i)){room.stamps.push(i);cast(room,{t:'stamp',i,by:person.id,stamps:room.stamps});}});}
+   const rig=modes.has(a.rig)?a.rig:'paper',old=person.s.rig||'paper',walk=rig==='walk',changed=rig!==old,dt=clamp((now-person.last)/1000,0,1.5);person.last=now;
+   const maxRate=walk?7.6:rig==='post'?75:rig==='sail'?63:64,capacity=walk?12:112;person.budget=Math.min(capacity,person.budget+maxRate*dt);person.vert=Math.min(110,person.vert+95*dt);
+   const d=Math.hypot(a.x-person.s.x,a.z-person.s.z),vertical=Math.abs(a.y-person.s.y);
+   const transition=changed&&(now-(person.modeAt||0)>280)&&d<10.5;
+   let ok=Math.abs(a.x)<=1313.2&&Math.abs(a.z)<=1136.2&&(walk?(Math.abs(a.y-1.72)<.25&&!inBuilding(a.x,a.z)):(a.y>=5.9&&a.y<=370.2));
+   if(changed&&!transition)ok=false;
+   const stepAllowed=walk&&old!=='walk'&&transition?Math.max(person.budget,10):person.budget;
+   if(d>stepAllowed+.20||vertical>person.vert+.2&&!(transition&&(walk||old==='walk')))ok=false;
+   if(!ok){if(++miss<=2||miss%8===0)send(ws,{t:'correct',s:person.s});return;}
+   miss=0;if(changed)person.modeAt=now;person.budget=Math.max(0,person.budget-d);person.vert=Math.max(0,person.vert-vertical);
+   person.s={rig,x:q(a.x),y:walk?1.72:q(a.y),z:q(a.z),yaw:q(((a.yaw%(2*Math.PI))+2*Math.PI)%(2*Math.PI)),bank:walk?0:q(clamp(a.bank,-.75,.75)),pitch:walk?0:q(clamp(a.pitch,-.32,.32))};
+   if(walk||a.y>=20&&a.y<=110){STAMPS.forEach(([x,z],i)=>{if(Math.hypot(x-a.x,z-a.z)<30&&!room.stamps.includes(i)){room.stamps.push(i);cast(room,{t:'stamp',i,by:person.id,stamps:room.stamps});}});}
   });
   ws.on('close',()=>{clearTimeout(helloTimer);if(person&&person.ws===ws){
    person.ws=null;person.off=Date.now();if(voluntary)room.people.delete(person.id);const members=roster(room);
    if(!members.length)room.emptySince=Date.now();cast(room,{t:'crew',players:members});
   }});
  });
- const frames=setInterval(()=>{for(const r of rooms.values()){const p=[...r.people.values()].filter(p=>p.ws);if(p.length<2)continue;const packet=JSON.stringify({t:'frame',p:p.map(x=>[x.id,x.s.x,x.s.y,x.s.z,x.s.yaw,x.s.bank,x.s.pitch])});for(const i of p)if(i.ws.readyState===WebSocket.OPEN&&i.ws.bufferedAmount<65536)i.ws.send(packet);}},100);frames.unref();
+ const frames=setInterval(()=>{for(const r of rooms.values()){const p=[...r.people.values()].filter(p=>p.ws);if(p.length<2)continue;const packet=JSON.stringify({t:'frame',p:p.map(x=>[x.id,x.s.x,x.s.y,x.s.z,x.s.yaw,x.s.bank,x.s.pitch,x.s.rig])});for(const i of p)if(i.ws.readyState===WebSocket.OPEN&&i.ws.bufferedAmount<65536)i.ws.send(packet);}},100);frames.unref();
  const sweep=setInterval(()=>{const now=Date.now();for(const ws of wss.clients){if(!ws.alive)ws.terminate();else{ws.alive=false;ws.ping();}}for(const [code,r] of rooms){prune(r,now);if(r.emptySince&&now-r.emptySince>EMPTY)rooms.delete(code);}},25000);sweep.unref();
  return {server, close:async()=>{clearInterval(frames);clearInterval(sweep);for(const ws of wss.clients)ws.terminate();wss.close();if(server.listening)await new Promise(r=>server.close(r));}};
 }
