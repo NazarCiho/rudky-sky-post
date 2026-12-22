@@ -47,10 +47,12 @@ function connect(){
  if(m.t==='error'){stopWith(labelError[m.code]||'Не вдалося увійти до кімнати. Спробуй ще раз.');return;}
  if(m.t==='welcome'){clean();if(!Array.isArray(m.players)||!goodRoom(m.room))return;
    const resumed=room===m.room&&id===m.id;id=m.id;key=m.key;room=m.room;changeRoom(room);pilots=new Map(m.players.map(p=>[p.id,p]));stamps=m.stamps||[];tries=0;mode='online';say('');const me=pilots.get(id);
-   if(!g.active())g.launch();if(me)g.snap(me.s);g.crew([...pilots.values()],id);hide();view();
+   if(!g.active())g.launch();if(me)g.snap(me.s);g.crew([...pilots.values()],id);g.festival?.({t:"sync",clock:m.clock,score:m.partyScore||0});hide();view();
    g.notice(resumed?'Зв’язок відновлено':'Кімната '+room+' · натисни «Ескадрилья», щоб запросити друга');
    sendTimer=setInterval(()=>{if(valid()&&mode==='online'&&!document.hidden)send({t:'move',s:g.state()});},100);return;}
  if(!room)return;
+ if(m.t==='confetti'){g.festival?.(m);return;}
+ if(m.t==='station'){g.snap(m.s);g.station?.(m.i);return;}
  if(m.t==='crew'){const prev=pilots;pilots=new Map(m.players.map(p=>[p.id,p]));g.crew(m.players,id);
    for(const [pid,p]of pilots)if(pid!==id&&!prev.has(pid))g.notice(p.n+' тепер у небі');for(const [pid,p]of prev)if(pid!==id&&!pilots.has(pid))g.notice(p.n+' залишає політ');view();return;}
  if(m.t==='frame'){for(const [pid,x,y,z,yaw,bank,pitch,rig]of m.p)if(pid!==id)g.pose(pid,{x,y,z,yaw,bank,pitch,rig});return;}
@@ -72,5 +74,5 @@ function init(game){g=game;$('crewNick').value=readNick();$('crewOnline').onclic
  if(page==='join'&&!goodRoom(c)){say('Код містить 6 латинських літер і цифр.');$('crewCode').focus();return;}try{localStorage.setItem('rudky-air-nick',n);}catch{}wanted={mode:page,code:c,nick:n};tries=0;connect();});
  $('crewCode').addEventListener('input',e=>{e.target.value=prettyRoom(e.target.value);});view();
 }
-window.RudkyCrew={init,ready(){if(!g)return;$('crewOnline').disabled=false;view();if(invited()&&!openedByHint){openedByHint=true;show('join');}},launched(){if(g)view();},resetHome(){if(room&&mode==='online')send({t:'reset'});},peers:()=>room?pilots.size:0,hold:()=>!!$('crewDialog')?.open};
+window.RudkyCrew={init,station(i){if(room&&mode==="online"){send({t:"station",i});return true;}return false;},party(i){if(room&&mode==="online"){send({t:"confetti",i});return true;}return false;},ready(){if(!g)return;$('crewOnline').disabled=false;view();if(invited()&&!openedByHint){openedByHint=true;show('join');}},launched(){if(g)view();},resetHome(){if(room&&mode==='online')send({t:'reset'});},peers:()=>room?pilots.size:0,hold:()=>!!$('crewDialog')?.open};
 })();
