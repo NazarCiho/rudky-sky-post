@@ -1,0 +1,38 @@
+name: Publish static flight client
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: rudky-pages-branch
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Publish docs to the existing Pages branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Another publishing source, e.g. main:/docs, owns its own builds.
+          source="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.source.branch // ""')"
+          if [[ "$source" != gh-pages ]]; then echo "Using another configured Pages source; nothing to do."; exit 0; fi
+          git fetch --no-tags origin gh-pages
+          old="$(git rev-parse FETCH_HEAD)"
+          tree="$(git rev-parse "$GITHUB_SHA:docs")"
+          if [[ "$tree" = "$(git rev-parse "$old^{tree}")" ]]; then echo "Already published."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          next="$(git commit-tree "$tree" -p "$old" -m "Publish client from $GITHUB_SHA")"
+          git push origin "$next:refs/heads/gh-pages"
+          # Workflow-token pushes do not themselves trigger branch-based Pages builds.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
