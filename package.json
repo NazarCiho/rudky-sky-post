@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/network.test.mjs tests/terrain.test.mjs tests/atlas.test.mjs"
+    "test": "node --test tests/network.test.mjs tests/terrain.test.mjs tests/atlas.test.mjs tests/arcade.test.mjs"
   },
   "dependencies": {
     "ws": "8.23.4"

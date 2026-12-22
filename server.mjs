@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {makeArcade} from './arcade-server.mjs';
 import {gunzipSync} from 'node:zlib';
 import './docs/atlas-index.js';import './docs/post-shared.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
@@ -28,11 +29,11 @@ function publicPilot(p){return {id:p.id,n:p.n,c:p.c,s:p.s};}
 function send(ws,packet){if(ws?.readyState===WebSocket.OPEN){if(ws.bufferedAmount>65536)return ws.close(1013,'slow');ws.send(JSON.stringify(packet));}}
 function nickname(v){if(typeof v!=='string')return '';const n=v.normalize('NFC').replace(/[^\p{L}\p{N} ._’'\-]/gu,'').trim().replace(/\s+/g,' ');return [...n].slice(0,18).join('');}
 export function createFlightServer({origins=(process.env.ALLOWED_ORIGINS||'https://nazarciho.github.io').split(',').map(s=>s.trim()).filter(Boolean)}={}){
- const rooms=new Map(), wss=new WebSocketServer({noServer:true,maxPayload:768,perMessageDeflate:false});
+ const arcade=makeArcade(send),rooms=new Map(), wss=new WebSocketServer({noServer:true,maxPayload:768,perMessageDeflate:false});
  const server=http.createServer((req,res)=>{
   let url;try{url=new URL(req.url||'/','http://local');}catch{res.writeHead(400);return res.end();}
   if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405,{Allow:'GET, HEAD'});return res.end();}
-  if(url.pathname==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':'*'});return res.end(req.method==='HEAD'?undefined:'{"ok":true,"app":"rudky-sky-post","protocol":1,"city":"4"}');}
+  if(url.pathname==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':'*'});return res.end(req.method==='HEAD'?undefined:'{"ok":true,"app":"rudky-sky-post","protocol":1,"city":"4","arcade":1}');}
   const wanted=url.pathname==='/'?'/index.html':url.pathname;
   if(!/^\/[a-zA-Z0-9_/.-]+$/.test(wanted)||wanted.split('/').some(s=>s.startsWith('.')||s==='..')){res.writeHead(404);return res.end();}
   const file=path.join(DOCS,wanted);let st;try{st=statSync(file);}catch{}
@@ -77,11 +78,12 @@ export function createFlightServer({origins=(process.env.ALLOWED_ORIGINS||'https
      room.people.set(person.id,person);
     }
     person.ws=ws;person.last=now;person.budget=10;person.vert=12;person.off=0;room.emptySince=0;clearTimeout(helloTimer);
-    send(ws,{t:'welcome',v:1,features:['rig','agl','station','festival'],partyScore:room.partyScore,clock:now,room:room.code,id:person.id,key:person.key,players:roster(room),stamps:room.stamps});cast(room,{t:'crew',players:roster(room)},ws);return;
+    send(ws,{t:'welcome',v:1,features:['rig','agl','station','festival','arcade'],partyScore:room.partyScore,clock:now,room:room.code,id:person.id,key:person.key,players:roster(room),stamps:room.stamps});cast(room,{t:'crew',players:roster(room)},ws);return;
    }
    if(person.ws!==ws)return;
    if(m.t==='leave'){voluntary=true;ws.close(1000,'left');return;}
-   if(m.t==='reset'){if(now-(person.reset||0)<1200)return;person.reset=now;person.s=pos(person.slot);person.last=now;person.budget=8;person.vert=12;send(ws,{t:'correct',s:person.s});return;}
+   if(m.t==='arcade'){arcade.handle(room,person,m,now);return;}
+   if(m.t==='reset'){ if(now-(person.reset||0)<1200)return;person.reset=now;person.s=pos(person.slot);person.last=now;person.budget=8;person.vert=12;send(ws,{t:'correct',s:person.s});return;}
    if(m.t==='station'){const s=PostShared.stops[m.i];if(!Number.isInteger(m.i)||!s||now-(person.stationAt||0)<2400)return;person.stationAt=now;const st=PostShared.base(m.i);let x=st.x,z=st.z,ok=false;for(const [a,b] of [[0,0],[2,0],[-2,0],[0,2],[0,-2],[4,0],[0,4],[5,5],[-5,-5],[8,0]])if(!inBuilding(x+a,z+b)&&!regionalInside(x+a,z+b)){x+=a;z+=b;ok=true;break;}person.s={rig:ok?'walk':'paper',x,z,y:ok?1.72:81,yaw:st.yaw,bank:0,pitch:0};person.last=now;person.budget=7;person.vert=15;send(ws,{t:'station',i:m.i,s:person.s});return;}
    if(m.t==='confetti'){const actor=PostShared.actor(m.i,now/1000);if(!actor||person.s.rig!=='walk'||Math.hypot(person.s.x-actor.x,person.s.z-actor.z)>15||now-(person.partyAt||0)<800||now-(room.recent.get(m.i)||0)<1300)return;person.partyAt=now;room.recent.set(m.i,now);room.partyScore=Math.min(999999,room.partyScore+1);cast(room,{t:'confetti',i:m.i,score:room.partyScore});return;}
    if(m.t!=='move')return;
@@ -100,7 +102,7 @@ export function createFlightServer({origins=(process.env.ALLOWED_ORIGINS||'https
    if(walk||a.y>=20&&a.y<=110){STAMPS.forEach(([x,z],i)=>{if(Math.hypot(x-a.x,z-a.z)<30&&!room.stamps.includes(i)){room.stamps.push(i);cast(room,{t:'stamp',i,by:person.id,stamps:room.stamps});}});}
   });
   ws.on('close',()=>{clearTimeout(helloTimer);if(person&&person.ws===ws){
-   person.ws=null;person.off=Date.now();if(voluntary)room.people.delete(person.id);const members=roster(room);
+   person.ws=null;person.off=Date.now();arcade.leave(room,person,person.off);if(voluntary)room.people.delete(person.id);const members=roster(room);
    if(!members.length)room.emptySince=Date.now();cast(room,{t:'crew',players:members});
   }});
  });

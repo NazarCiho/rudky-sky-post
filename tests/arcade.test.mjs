@@ -1,0 +1,17 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {once} from 'node:events';import WebSocket from 'ws';import '../docs/arcade-rules.js';import {createFlightServer} from '../server.mjs';
+const R=globalThis.NeonRules,delay=ms=>new Promise(r=>setTimeout(r,ms));
+test('arcade shape scoring, six energy cells, timed charge, temporary removal and round end',()=>{
+ const at=1000000,r=R.fresh(at,40),p=R.seat(),a=R.bot(r,3,at,0);const shot=(u,v,t)=>R.command(r,p,{op:'pulse',u,v},t);
+ assert.equal(shot(-1,0,at),null);assert.equal(p.ammo,6);assert.equal(shot(a.x,a.y,at).i,3);assert.equal(r.score,25);assert.equal(p.hits,1);assert.equal(R.bot(r,3,at+20,0).live,false);assert.equal(shot(a.x,a.y,at+1),null);assert.equal(p.ammo,5);
+ for(let i=1;i<=5;i++)assert.equal(shot(0,0,at+i*300).i,-1);assert.equal(p.ammo,0);assert.equal(shot(0,0,at+1850),null);
+ assert.equal(R.command(r,p,{op:'reload'},at+1900).kind,'reload');assert.equal(shot(0,0,at+2100),null);R.fill(p,at+3100);assert.equal(p.ammo,6);assert.equal(R.bot(r,3,at+3100,0).live,true);
+ assert.equal(R.command(r,p,{op:'lane',lane:1},at+3300).kind,'lane');assert.equal(p.lane,1);assert.equal(R.command(r,p,{op:'lane',lane:2},at+3600),null);assert.equal(shot(0,0,r.end+1),null);
+});
+test('members of one arcade share bots and team score but not charge; other rooms and city people are independent',async t=>{
+ const app=createFlightServer();app.server.listen(0,'127.0.0.1');await once(app.server,'listening');t.after(()=>app.close());const host='127.0.0.1:'+app.server.address().port;
+ async function connect(n,room){const ws=new WebSocket('ws://'+host+'/flight',{origin:'http://'+host}),seen=[];ws.on('message',d=>seen.push(JSON.parse(d)));await once(ws,'open');const send=x=>ws.send(JSON.stringify(x)),next=async pred=>{for(let i=0;i<240;i++){const j=seen.findIndex(pred);if(j>=0)return seen.splice(j,1)[0];await delay(12);}throw Error('Expected WebSocket update');};send({t:'hello',v:1,mode:room?'join':'create',n,room});const hello=await next(m=>m.t==='welcome');return {seen,hello,send,next,cmd:m=>send({t:'arcade',...m})};}
+ const a=await connect('Іскра'),b=await connect('Луна',a.hello.room),x=await connect('Соло');assert.ok(a.hello.features.includes('arcade'));a.cmd({op:'enter'});const initial=await a.next(m=>m.t==='arcade');assert.equal(initial.me.ammo,6);b.cmd({op:'enter'});let both=await b.next(m=>m.t==='arcade'&&m.players.length===2);assert.equal(initial.r.start,both.r.start);
+ const core=R.bot(both.r,3,Date.now(),0);a.cmd({op:'pulse',u:core.x,v:core.y,score:5000});const pkt=await b.next(m=>m.t==='arcade'&&m.fx?.kind==='pulse');assert.equal(pkt.r.score,25);assert.equal(pkt.me.ammo,6);assert.equal(pkt.fx.i,3);const mine=await a.next(m=>m.t==='arcade'&&m.fx?.kind==='pulse');assert.equal(mine.me.ammo,5);assert.equal(mine.me.hits,1);
+ a.cmd({op:'reload'});const ch=await a.next(m=>m.t==='arcade'&&m.fx?.kind==='reload');assert.ok(ch.me.ready>ch.now);
+ assert.ok(!x.seen.some(m=>m.t==='arcade'));assert.ok(!b.seen.some(m=>m.t==='confetti'||m.t==='stamp'));b.cmd({op:'leave'});await a.next(m=>m.t==='arcade'&&m.players.length===1);a.cmd({op:'leave'});a.send({t:'leave'});b.send({t:'leave'});x.send({t:'leave'});
+});
