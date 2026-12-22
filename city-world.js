@@ -28,10 +28,29 @@ window.makeRudkyWorld=function({T,D,scene,box,tower,quad,where,getBase}){
   const pt=(t,y,p)=>[mx+t*ux+p*nx,y,mz+t*uz+p*nz];
   function plate(xlo,xhi,b,t,off,tint,lit=false){const a=pt(xlo,b,off),e=pt(xhi,b,off),f=pt(xhi,t,off),g=pt(xlo,t,off);quad(a,e,f,g,tint);if(lit)glow(pt(xlo,b,off+.016),pt(xhi,b,off+.016),pt(xhi,t,off+.016),pt(xlo,t,off+.016));}
   function sign(text,k,a,b,y1,y2,off){const p=[pt(a,y1,off),pt(b,y1,off),pt(b,y2,off),pt(a,y2,off)];for(const e of p)e[1]+=base;pan(text,k,...p);}
+  // Long commercial façades have articulated upper floors and corner details, not a flat slab.
+  const tintName=shops.length?shopTint(shops[0].n):null;
+  if(!hall&&(kind==='hall'||shops.length)){const col=tintName||color[bi%color.length], plaster=['#d4ba91','#c6ba9c','#d3bd9d','#ceb197','#c8baa7'][bi%5],stone='#b2a28b',trim='#e3d4b8';
+   for(let j=0;j<ring.length;j+=2){const k=(j+2)%ring.length,ax=ring[j],az=ring[j+1],dx=ring[k]-ax,dz=ring[k+1]-az,len=Math.hypot(dx,dz);if(len<3.4)continue;const tx=dx/len,tz=dz/len,mx=ax+dx/2,mz=az+dz/2;let ox=-tz,oz=tx;if((mx-xx)*ox+(mz-zz)*oz<0){ox=-ox;oz=-oz;}
+    const v=(d,y,f)=>[ax+tx*d+ox*f,y,az+tz*d+oz*f];
+    function band(a,b,y,Y,o,c,lit=false){if(b<a||Y<=y)return;quad(v(a,y,o),v(b,y,o),v(b,Y,o),v(a,Y,o),c);if(lit)glow(v(a,y,o+.014),v(b,y,o+.014),v(b,Y,o+.014),v(a,Y,o+.014));}
+    band(.02,len-.02,.12,H+.02,.022,plaster);band(.04,len-.04,.17,.64,.048,stone);
+    band(-.05,len+.05,H-.48,H-.30,.15,trim);band(-.08,len+.08,H-.31,H-.17,.22,stone);band(-.07,len+.07,H-.16,H+.12,.18,trim);
+    if(len>7){band(.15,.42,.4,H-.46,.072,trim);band(len-.45,len-.16,.4,H-.46,.072,trim);}
+    const bottom=shops.length?4.55:3.60,top=H-.85;let rows=Math.max(0,Math.floor((top-bottom+.72)/2.40)),n=Math.max(1,Math.min(12,Math.floor((len-1.5)/3.5)));if(rows){const row=(top-bottom+.36)/rows;
+    band(.18,len-.18,bottom-.40,bottom-.25,.085,stone);for(let fl=0;fl<rows;fl++)for(let i=0;i<n;i++){const x=.65+(len-1.3)*(i+.5)/n,ww=Math.min(1.90,(len-1.3)/n*.59),l=x-ww/2,r=x+ww/2,y=bottom+fl*row+.10,Y=Math.min(top,y+1.70),dark=['#677c75','#657f7a','#788b83','#827f70'][(bi+i+2*fl)%4];
+     band(l-.11,r+.11,y-.10,Y+.10,.067,trim);band(l,r,y,Y,.084,dark,(bi+i+fl+j)%4===0);band(x-.031,x+.031,y,Y,.12,'#aaa58f');band(l,r,y+(Y-y)*.68,y+(Y-y)*.68+.055,.12,'#c7bea2');band(l-.15,r+.15,y-.17,y-.09,.15,stone);
+    }}else if(H>3.4&&len>8){band(.25,len-.25,H-.89,H-.79,.089,col);}
+   }
+  }
   const left=-L*.43,right=L*.43;
   if(shops.length&&!hall){const first=shops[0],t=shopTint(first.n)||color[bi%color.length];const aw=Math.min(3.55,H*.74),w=Math.min(23,L*.92);
    plate(-w/2,w/2,.16,aw+.40,.105,'#dfd6b8');plate(-w/2,w/2,.16,.43,.145,t);const n=Math.max(2,Math.min(8,Math.floor(w/2.5))),step=w/n;
    for(let i=0;i<n;i++){const a=-w/2+i*step+.16,b=-w/2+(i+1)*step-.17,l=i===0?.23:.69;plate(a-.06,b+.06,l-.07,aw-.56,.17,'#789185');plate(a,b,l,aw-.64,.21,i===0?'#3e5d54':'#63807a',(bi+i)%3!==1);const vv=[pt(a,l,.245),pt(b,l,.245),pt(b,aw-.64,.245),pt(a,aw-.64,.245)];for(const q of vv)q[1]+=base;glassRects.push({p:vv,variant:i===0?7:(bi+i)%7});plate((a+b)/2-.035,(a+b)/2+.035,l,aw-.62,.255,'#d9d4bb');if(i===0){plate(b-.20,b-.12,.95,1.46,.272,'#e7d8b4');plate(a,b,.20,.28,.27,'#8d7964');}}
+   const yard=Math.min(2.3,Math.max(.8,nearRoad(mx+nx*.8,mz+nz*.8)-.4)),cw=Math.min(L*.96,Math.max(w+1,8.0));
+   function paving(lo,hi,a,b,tint){const pts=[[lo,a],[hi,a],[hi,b],[lo,b]].map(([u,v])=>{let X=mx+u*ux+v*nx,Z=mz+u*uz+v*nz;return[X,h(X,Z)-base+.09,Z];});quad(...pts,tint);}
+   paving(-cw/2,cw/2,.08,yard,'#b9aa90');paving(-cw/2,cw/2,yard-.13,yard+.03,'#dfcfb1');
+   for(let t=-cw/2+1.35;t<cw/2;t+=1.5)paving(t,t+.025,.11,yard-.14,'#9d907e');
    const count=Math.min(shops.length,2);for(let i=0;i<count;i++){let a=-w/2+i*w/count+.12,b=-w/2+(i+1)*w/count-.12;plate(a,b,aw-.4,aw+.39,.20,t);sign(shops[i].n,shopTint(shops[i].n)||t,a,b,aw-.39,aw+.39,.224);}
    quad(pt(-w/2,aw-.49,.16),pt(w/2,aw-.49,.16),pt(w/2,aw-.71,.95),pt(-w/2,aw-.71,.95),t);for(let j=0;j<Math.floor(w/.8);j+=2){const lo=-w*.5+j*.8,hi=Math.min(w*.5,lo+.48);quad(pt(lo,aw-.485,.16),pt(hi,aw-.485,.16),pt(hi,aw-.705,.955),pt(lo,aw-.705,.955),'#d6c8a2');}plate(-w/2,w/2,aw+.46,aw+.58,.16,'#c1b397');plate(-w/2,w/2,.13,.21,.24,'#897e67');
   }else if(hall){const w=Math.min(4.2,L*.5);plate(-w/2,w/2,.18,3.2,.105,'#a99673');plate(-w*.33,w*.33,.20,2.75,.15,'#536554');sign('РАТУША','#365949',-w/2,w/2,3.3,4.03,.15);

@@ -167,7 +167,7 @@ const onlineGame={active:()=>stat.active,ready:()=>ready,launch,notice,hold(yes)
  state(){return {rig,x:stat.x,y:stat.y-terrain(stat.x,stat.z),z:stat.z,yaw:stat.yaw,bank:-stat.turn*.29-stat.str*.003,pitch:stat.vy*.003};},
  snap(s){if(!s)return;const k=rigs[s.rig]?s.rig:'paper';if(rig!==k)changeRig(k,true);Object.assign(stat,{x:s.x,y:s.y+terrain(s.x,s.z),z:s.z,yaw:s.yaw,spd:0,str:0,turn:0,vy:0});syncPilot(true);if(ready)updHud();}};
 
-window.RudkyMetrics=()=>({ready,rig,daytime,held:netHeld,overlay:stat.overlay,keys:[...keys],speed:stat.spd,active:stat.active,terrainHere:terrain(stat.x,stat.z)+RudkyTerrain.datum,agl:stat.y-terrain(stat.x,stat.z),x:stat.x,z:stat.z,yaw:stat.yaw,throttle,frameMs:Math.round(gfxDt*1000),calls:renderer?.info.render.calls,triangles:renderer?.info.render.triangles,peerRigs:[...peers.values()].map(p=>p.kind),...world?.stats()});
+window.RudkyMetrics=()=>({ready,rig,daytime,held:netHeld,overlay:stat.overlay,speed:stat.spd,active:stat.active,terrainHere:terrain(stat.x,stat.z)+RudkyTerrain.datum,agl:stat.y-terrain(stat.x,stat.z),x:stat.x,z:stat.z,yaw:stat.yaw,throttle,frameMs:Math.round(gfxDt*1000),calls:renderer?.info.render.calls,triangles:renderer?.info.render.triangles,peerRigs:[...peers.values()].map(p=>p.kind),...world?.stats()});
 setTimeout(start,25);
 
 
