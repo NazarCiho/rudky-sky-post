@@ -53,7 +53,7 @@ function connect(){
  if(!room)return;
  if(m.t==='crew'){const prev=pilots;pilots=new Map(m.players.map(p=>[p.id,p]));g.crew(m.players,id);
    for(const [pid,p]of pilots)if(pid!==id&&!prev.has(pid))g.notice(p.n+' тепер у небі');for(const [pid,p]of prev)if(pid!==id&&!pilots.has(pid))g.notice(p.n+' залишає політ');view();return;}
- if(m.t==='frame'){for(const [pid,x,y,z,yaw,bank,pitch]of m.p)if(pid!==id)g.pose(pid,{x,y,z,yaw,bank,pitch});return;}
+ if(m.t==='frame'){for(const [pid,x,y,z,yaw,bank,pitch,rig]of m.p)if(pid!==id)g.pose(pid,{x,y,z,yaw,bank,pitch,rig});return;}
  if(m.t==='correct'){g.snap(m.s);return;}
  if(m.t==='stamp'){stamps=m.stamps;view();g.notice(stamps.length===4?'Ескадрилья зібрала всі чотири штемпелі!':(pilots.get(m.by)?.n||'Пілот')+' · спільний штемпель '+stamps.length+'/4');}
  };
