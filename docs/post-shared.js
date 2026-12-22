@@ -1,0 +1,8 @@
+/* Shared, fictional postal festival. Positions are town square carnival actors, never real individuals. */
+(()=>{const a=globalThis.PostAtlas;const stops=a.stops.map((p,i)=>({...p,id:i})),route=a.route;
+const routeAt=(x,z)=>{let best=Infinity,index=0,tt=0;for(let i=0;i<route.length-1;i++){const [X,Z]=route[i],dx=route[i+1][0]-X,dz=route[i+1][1]-Z,d=dx*dx+dz*dz,t=Math.max(0,Math.min(1,((x-X)*dx+(z-Z)*dz)/(d||1))),l=Math.hypot(x-X-t*dx,z-Z-t*dz);if(l<best){best=l;index=i;tt=t;}}return{index,t:tt,d:best};};
+function base(i){const st=stops[i];if(!st)return null;if(i===0)return{x:9,z:-8,yaw:0};if(st.name==="Львів")return{x:39285,z:-20832,yaw:-1.87};return{x:st.sx,z:st.sz,yaw:0};}
+const paths=stops.map((p,i)=>{const near=routeAt(p.sx,p.sz),k=near.index,pt=route[k],to=route[k+1],L=Math.hypot(to[0]-pt[0],to[1]-pt[1])||1;return {x:base(i).x,z:base(i).z,dx:(to[0]-pt[0])/L,dz:(to[1]-pt[1])/L};});
+function actor(id,seconds){if(!Number.isInteger(id)||id<0||id>=paths.length*4)return null;const st=id>>2,j=id&3,p=paths[st],clock=(seconds*(.068+(j%3)*.014)+j*1.14+st*.61)%(Math.PI*2),along=Math.sin(clock)*4.3+(j-1.5)*6;let x=p.x+p.dx*along-p.dz*(j%2?4.2:-4.5),z=p.z+p.dz*along+p.dx*(j%2?4.2:-4.5);if(st===0){x=9+(j-1.5)*4+3.3*Math.sin(clock);z=-8-6-j*2;}return {id,x,z,yaw:st===0?(Math.cos(clock)>0?Math.PI/2:Math.PI*1.5):Math.atan2(p.dx,-p.dz)+(Math.cos(clock)>0?0:Math.PI),fair:true};}
+function nearest(x,z){return stops.reduce((p,c)=>Math.hypot(x-c.sx,z-c.sz)<Math.hypot(x-p.sx,z-p.sz)?c:p,stops[0]);}
+globalThis.PostShared=Object.freeze({stops,routeAt,actor,nearest,base});})();

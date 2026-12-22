@@ -1,6 +1,6 @@
 {
   "name": "rudky-sky-post",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
   "description": "Рудки · міський симулятор, прогулянки й польоти з друзями",
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/network.test.mjs tests/terrain.test.mjs"
+    "test": "node --test tests/network.test.mjs tests/terrain.test.mjs tests/atlas.test.mjs"
   },
   "dependencies": {
     "ws": "8.23.4"
